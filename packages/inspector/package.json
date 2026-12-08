@@ -26,15 +26,15 @@
     "@flash-debug/types": "workspace:*",
     "comlink": "^4.4.2",
     "qrcode": "^1.5.4",
-    "vue": "^3.5.46"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@types/qrcode": "^1.5.6",
-    "@vitejs/plugin-vue": "^6.0.11",
+    "@vitejs/plugin-vue": "^6.1.1",
     "modern-monaco": "^0.4.2",
     "nitro": "3.0.261103-rc",
     "typescript": "6.0.3",
-    "vite": "^8.3.8",
-    "vue-tsc": "^3.3.14"
+    "vite": "^8.4.1",
+    "vue-tsc": "^3.4.1"
   }
 }
