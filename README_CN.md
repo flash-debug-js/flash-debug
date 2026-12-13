@@ -7,7 +7,7 @@
 [![npm version](https://img.shields.io/npm/v/flash-debug.svg)](https://www.npmjs.com/package/flash-debug)
 [![node](https://img.shields.io/node/v/flash-debug.svg)](https://nodejs.org)
 
-![Flash Debug Inspector](.github/assets/inspector.png)
+![Flash Debug Inspector](https://raw.githubusercontent.com/flash-debug-js/flash-debug/main/.github/assets/inspector.png)
 
 ---
 
