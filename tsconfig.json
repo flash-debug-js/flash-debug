@@ -28,6 +28,6 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true
   },
-  "include": ["packages/**/*.ts"],
+  "include": ["packages/**/*.ts", "scripts/**/*.ts"],
   "exclude": ["**/dist/**", "**/node_modules/**"]
 }
