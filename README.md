@@ -1,29 +1,157 @@
 # flash-debug
 
-本地运行的移动端远程调试工具。
+[简体中文](./README_CN.md) · **English**
 
-仓库采用和 `flash-tunnel` 类似的 monorepo 结构：
+> A local-first remote debugging log console: any platform that can make an HTTP request can report logs into one live panel. Mobile devices can additionally stream logs via ADB / HDC, and everything is reachable from anywhere through a public tunnel.
+
+[![npm version](https://img.shields.io/npm/v/flash-debug.svg)](https://www.npmjs.com/package/flash-debug)
+[![node](https://img.shields.io/node/v/flash-debug.svg)](https://nodejs.org)
+
+![Flash Debug Inspector](.github/assets/inspector.png)
+
+---
+
+## Why
+
+Log reporting has a built-in tension: 99% of what you report is never looked at, yet the fear of under-instrumenting means you can't reproduce the full flow when something actually breaks.
+
+`flash-debug` eases that tension. Keep the logs that matter — payments, orders — with paid vendors like Alibaba Cloud SLS or 观测云, and hand the messy, comprehensive ones to `flash-debug`: one `npx` starts a local Inspector and, when needed, a temporary public address.
+
+It's not tied to a client type: **if your program can send an HTTP request, it can report logs** — web, desktop, backend services, mobile apps and scripts all work. And when the device or environment isn't in your hands, you can just send the link to a colleague instead of describing screenshots over chat.
 
 ```text
-packages/flash-debug   # 公开入口、配置导出、npx flash-debug
-packages/cli           # 命令行层
-packages/core          # 调试会话编排
-packages/server        # Nitro API 与 Inspector 页面宿主
-packages/inspector     # Vue/Vite Inspector 前端页面
-packages/client        # 通用客户端和适配器注册
-packages/logger-adb     # Android ADB / logcat 日志来源
-packages/logger-hdc     # HarmonyOS HDC / HiLog 日志来源
-packages/types         # 跨包协议与类型
-packages/config        # flash-debug.ts 配置契约
+Web / Desktop / Server / Mobile / CLI ──HTTPS──┐
+                                               ├── Cloudflare Tunnel ──> local Nitro server
+Android ADB · HarmonyOS HDC ───────────────────┤
+Browser Inspector ─────────────────────────────┘
 ```
 
-`flash-debug` 会启动本地 Nitro 服务，再通过 `@flash-nexus/sdk` 建立公网 Tunnel 并按配置管理 DNS。ADB、Flutter 日志和未来的 iOS/模拟器来源都统一转换为 `@flash-debug/types` 中的日志事件。
+> Background reading: [一个随时启动的日志收集工具](https://imba97.com/post/821) (Chinese)
 
-## 配置文件
+## Features
 
-CLI 会从当前目录读取 `flash-debug.config.ts`、`flash-debug.config.mjs` 或
-`flash-debug.config.json`，并默认读取当前目录的 `.env`。JSON 配置不需要
-`defineConfig`，例如：
+- **Unified log view** — logs reported by any client over HTTP, Android `logcat` and HarmonyOS `HiLog` land in one list, separated by source, level and device.
+- **Simple protocol** — one JSON event is one log; `POST /api/v1/logs/batch` is all you need, with no language or framework lock-in.
+- **Live streaming** — SSE-based real-time updates with cursor-based recovery after reconnects; existing logs are never cleared.
+- **Public access** — one command opens a tunnel and prints a shareable URL and QR code; named mode gives you a stable subdomain.
+- **Device adapters** — built-in ADB and HDC adapters enumerate devices and stream logs, recovering from disconnects (no `adb`/`hdc` needed if you don't use them).
+- **Dense Inspector** — virtualized long lists, multi-select and range select, search plus level/source filters, pause-follow, copy raw JSON, and paste external JSON logs for side-by-side inspection.
+- **Structured details** — expand a log to see its body, error and stack trace, attributes and device info; JSON / JSONC / JSONL / YAML / ANSI content is detected and highlighted.
+- **Declarative capture filters** — adapters declare the filters they support and the Inspector renders the controls; applying a change restarts capture without dropping received logs.
+
+## Requirements
+
+- Node.js **>= 22.14**
+- Only when using device adapters: Android requires `adb`; HarmonyOS requires `hdc` (bundled with the DevEco Studio SDK, or pass `--hdc-path`)
+
+## Quick start
+
+Run it in your project directory:
+
+```bash
+npx flash-debug
+```
+
+The CLI prints both addresses:
+
+```text
+Inspector  http://127.0.0.1:4517
+Public     https://xxxx.trycloudflare.com
+```
+
+Open either one in a browser. To keep everything local without a tunnel:
+
+```bash
+npx flash-debug --no-tunnel
+```
+
+## Reporting logs
+
+### Any client (HTTP API)
+
+Post logs in batches to the URL returned at startup — any language and any runtime works:
+
+```text
+POST /api/v1/logs/batch
+Content-Type: application/json
+
+{
+  "protocolVersion": 1,
+  "clientId": "web-console",
+  "items": [
+    {
+      "id": "boot-1-42",
+      "timestamp": "2026-11-13T10:00:00.000Z",
+      "level": "error",
+      "source": "app",
+      "tag": "AI_API",
+      "message": "request failed"
+    }
+  ]
+}
+```
+
+Every log is a complete, immutable JSON event; `id` is used for idempotent deduplication. `source` accepts any custom value, and the Inspector builds source filters from whatever it receives. To require authentication, set `FLASH_DEBUG_INGEST_TOKEN` and send `Authorization: Bearer <token>` from the client.
+
+### Android (device adapter)
+
+```bash
+npx flash-debug --adapter adb --device <device-id>
+```
+
+Use `--adb-path` when `adb` is not on your PATH.
+
+### HarmonyOS (device adapter)
+
+```bash
+npx flash-debug --adapter hdc --device <device-id>
+```
+
+```bash
+npx flash-debug --adapter hdc --hdc-path "C:/DevEco Studio/sdk/default/HarmonyOS/toolchains/hdc.exe"
+```
+
+HDC captures Warning / Error / Fatal app logs by default; refine by type, level, domain, tag, PID or regular expression from the Inspector.
+
+### Flutter apps
+
+Flutter reports through the same batch endpoint, or wires its Logger output into a sink so errors and request context are sent together.
+
+## AI-assisted integration
+
+If you use an AI coding assistant (GitHub Copilot, Claude Code, Cursor, …), install the official `flash-debug` skill and let it generate integration code for your language and framework:
+
+```bash
+pnpx skills add flash-debug-js/skills
+```
+
+Then describe what you need — e.g. "add flash-debug log reporting to this Express service" — and the assistant follows the protocol docs and examples in the skill to produce working code and config.
+
+## Configuration
+
+The CLI reads `flash-debug.config.ts` / `.mjs` / `.json` from the current directory and loads `.env` by default. Any config option can be overridden by the matching CLI flag.
+
+```ts
+import { defineConfig } from 'flash-debug'
+
+export default defineConfig({
+  server: {
+    host: '127.0.0.1',
+    port: 4517,
+  },
+  tunnel: {
+    mode: 'named',
+    zone: 'example.com',
+    subdomain: 'fd-{rand:4}',
+  },
+  clients: {
+    adapter: 'adb',
+    device: 'emulator-5554',
+  },
+})
+```
+
+JSON config needs no `defineConfig`:
 
 ```json
 {
@@ -35,7 +163,7 @@ CLI 会从当前目录读取 `flash-debug.config.ts`、`flash-debug.config.mjs` 
 }
 ```
 
-启动时经常变化的参数也可以放到环境变量中。环境变量优先于配置文件：
+Environment variables also work and take precedence over the config file:
 
 ```env
 FLASH_DEBUG_MODE=named
@@ -45,15 +173,19 @@ FLASH_DEBUG_PORT=4517
 FLASH_DEBUG_HOST=127.0.0.1
 ```
 
-`FLASH_DEBUG_SUB_DOMAIN` 也可以作为 `FLASH_DEBUG_SUBDOMAIN` 的兼容写法。
+| Option | Description | Default |
+| --- | --- | --- |
+| `server.host` / `--host` | Local listen address | `127.0.0.1` |
+| `server.port` / `--port` | Local port | `4517` |
+| `--no-tunnel` | Start the local Inspector only | Tunnel on |
+| `tunnel.mode` / `--mode` | `quick` temporary host; `named` stable host | `quick` |
+| `tunnel.zone` / `--zone` | DNS zone for named mode | — |
+| `tunnel.subdomain` / `--subdomain` | Subdomain template; `{rand:N}` regenerates each run | `fd-{rand}` (4 random chars) |
+| `clients.adapter` / `--adapter` | Log adapter: `adb` or `hdc` | — |
+| `clients.device` / `--device` | Target device ID, required with multiple devices | auto-picked if single |
+| `--env-file` | Custom environment file | `cwd/.env` |
 
-如果同一份 `.env` 要同时供 `flash-nexus` 和 `flash-debug` 使用，可以只设置
-`FLASH_NEXUS_MODE`、`FLASH_NEXUS_ZONE`、`FLASH_NEXUS_SUBDOMAIN`。启动
-`flash-debug` 时，这三个字段分别按 CLI 参数、`FLASH_DEBUG_*`、`FLASH_NEXUS_*`、
-对应的 `FLASH_TUNNEL_*` 或 `FLASH_DNS_*`、配置文件、默认值的顺序取值。
-
-`{rand:4}` 会在每次启动时生成新的四位临时子域名。`zone` 是 DNS 域名，
-Cloudflare 的 API Token、Account ID 和可选的 Zone ID 放在 `.env` 中：
+Named mode requires Cloudflare credentials in `.env` (`CLOUDFLARE_ZONE_ID` is optional):
 
 ```env
 CLOUDFLARE_API_TOKEN=...
@@ -61,57 +193,37 @@ CLOUDFLARE_ACCOUNT_ID=...
 CLOUDFLARE_ZONE_ID=...
 ```
 
-进入配置目录后可以直接运行：
+If the same `.env` is already used by `flash-nexus`, setting only `FLASH_NEXUS_MODE`, `FLASH_NEXUS_ZONE` and `FLASH_NEXUS_SUBDOMAIN` works too.
 
-```bash
-npx flash-debug
-```
+## Using the Inspector
 
-CLI 参数会覆盖配置文件中的同名选项。需要只启动本地 Inspector 时使用
-`flash-debug --no-tunnel`。
+- The left rail switches between sources (built dynamically from received logs, e.g. app, ADB, HDC) and devices; the right panel shows details for the selected log.
+- Click to select, `Ctrl`/`Shift` for multi- and range-select, double-click or middle-click to open details, `Ctrl+C` to copy the raw JSON.
+- `Ctrl+V` pastes external JSON logs into a separate view that never mixes with live logs.
+- The header shows tunnel and device connection status, copy-connection info, a QR code, and session controls.
+- The Inspector keeps the latest 5000 logs; older records roll off while details load on demand to keep the list smooth.
 
-Inspector 中的 Monaco 编辑器在首次打开日志详情时按需从固定版本的 CDN
-加载初始化模块、编辑器核心、Worker、语言包和主题。Monaco 的 loading 状态
-仍然由 Inspector 管理；如果 CDN 加载失败，详情弹窗会显示错误信息。
+Common shortcuts:
 
-## 设备日志调试
+| Shortcut | Action |
+| --- | --- |
+| `/` | Focus search |
+| `X` | Toggle live / pasted log view |
+| `Q` | Show connection QR code |
+| `Esc` | Close dialog |
+| `Ctrl+C` | Copy selected logs as JSON |
 
-Android 使用 ADB 适配器：
+## FAQ
 
-```bash
-flash-debug --no-tunnel --adapter adb --device <device-id>
-```
+**The tunnel URL doesn't load.**
+Check the local port isn't taken and that `--no-tunnel` isn't set; named mode also needs valid Cloudflare credentials and zone config.
 
-HarmonyOS 使用 HDC 和 HiLog 适配器：
+**Logs don't show up.**
+The page fetches history first, then connects via SSE. If `FLASH_DEBUG_INGEST_TOKEN` is set, make sure the client sends the same Bearer token.
 
-```bash
-flash-debug --no-tunnel --adapter hdc --device <device-id>
-```
+**Multiple devices at once?**
+One run attaches one device log session; start several instances on different ports instead.
 
-如果 `hdc` 不在 PATH 中，可以传入 DevEco Studio SDK 中的可执行文件路径：
+## License
 
-```bash
-flash-debug --no-tunnel --adapter hdc --hdc-path "C:/DevEco Studio/sdk/default/HarmonyOS/toolchains/hdc.exe"
-```
-
-HDC 设备列表使用 `hdc list targets`，实时日志使用 `hdc -t <device-id> hilog -v long`。每一行 HiLog 会转换成一条完整的 `harmony` 日志事件并上传到本地 Inspector。
-
-适配器会声明自己的采集筛选项，Inspector 会根据声明生成控件。HDC 默认只采集应用日志的 Warning、Error 和 Fatal 级别；可以在页面中继续按日志类型、级别、Domain、Tag、PID 和正则表达式调整。采集筛选变化后会重启当前设备日志会话，已经进入内存的历史日志不会被删除。
-
-## 发布
-
-根目录已经内置 `bumpp`，用于统一更新 monorepo 中公开包的版本号：
-
-```bash
-pnpm install
-pnpm release
-```
-
-`pnpm release` 会执行 `bumpp -r`，交互式更新版本号并创建提交和 Git tag。`bumpp` 默认会将提交和 tag 推送到远程仓库，因此确认版本前请检查当前分支和远程地址：
-
-```bash
-git status
-git remote -v
-```
-
-推送 `v*` tag 后，`.github/workflows/release.yaml` 会执行检查、构建、创建 GitHub Release，并发布可发布的 workspace 包。
+MIT
